@@ -21,6 +21,12 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["sharp", "undici"],
+  typescript: {
+    // Cloudflare Workers Builds runs out of memory during Next's forked
+    // in-build TypeScript check (~2 GiB heap on Node 24). Full typechecking
+    // runs separately in `.github/workflows/cloudflare-build.yml`.
+    ignoreBuildErrors: process.env.CLOUDFLARE_BUILD === "1",
+  },
   images: {
     // Cloudflare Workers cannot run Next's default sharp-based optimizer.
     // Enable unoptimized mode during Cloudflare builds unless you configure
