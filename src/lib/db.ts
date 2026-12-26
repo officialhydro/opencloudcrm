@@ -121,8 +121,8 @@ export async function buildSafe<T>(fn: () => Promise<T>, fallback: T): Promise<T
   try {
     return await fn();
   } catch (err) {
-    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD) {
-      console.error("DB read failed during build, using fallback.", err);
+    if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD || (isCloudflareRuntime() && !getRuntimeDatabaseUrl())) {
+      console.error("DB read failed before database configuration, using fallback.", err);
       return fallback;
     }
     throw err;
