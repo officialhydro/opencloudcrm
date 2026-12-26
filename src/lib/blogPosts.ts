@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { createHmac, timingSafeEqual } from "crypto";
-import { pool } from "@/lib/db";
+import { buildSafe, pool } from "@/lib/db";
 import { getSessionSecret } from "@/lib/sessionSecret";
 import { SITE_URL } from "@/lib/liveSiteUrl";
 
@@ -102,10 +102,12 @@ function toIndexEntry(r: BlogPostRow): BlogIndexEntry {
 
 /** The public post list, newest first. */
 export const getPublicPosts = cache(async (): Promise<BlogIndexEntry[]> => {
-  const { rows } = await pool.query<DbRow>(
-    `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`
-  );
-  return rows.map((r) => toIndexEntry(toRow(r)));
+  return buildSafe(async () => {
+    const { rows } = await pool.query<DbRow>(
+      `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`
+    );
+    return rows.map((r) => toIndexEntry(toRow(r)));
+  }, []);
 });
 
 export async function getPublicPost(slug: string): Promise<BlogIndexEntry | undefined> {
@@ -130,24 +132,28 @@ export const getAllPostsIncludingDrafts = cache(async (): Promise<BlogIndexEntry
 
 /** The full row (body HTML + SEO fields) for one post, any status. */
 export const getPostBySlug = cache(async (slug: string): Promise<BlogPostRow | null> => {
-  const { rows } = await pool.query<DbRow>(
-    `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE slug = $1`,
-    [slug]
-  );
-  return rows[0] ? toRow(rows[0]) : null;
+  return buildSafe(async () => {
+    const { rows } = await pool.query<DbRow>(
+      `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE slug = $1`,
+      [slug]
+    );
+    return rows[0] ? toRow(rows[0]) : null;
+  }, null);
 });
 
 /** Every public post's listing fields plus its body HTML, in one query --
  * for callers that need to scan post bodies (e.g. matching a directory tool
  * name/domain against every post). Avoids one query per post. */
 export const getPublicPostsWithHtml = cache(async (): Promise<(BlogIndexEntry & { html: string })[]> => {
-  const { rows } = await pool.query<DbRow>(
-    `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`
-  );
-  return rows.map((r) => {
-    const row = toRow(r);
-    return { ...toIndexEntry(row), html: row.html };
-  });
+  return buildSafe(async () => {
+    const { rows } = await pool.query<DbRow>(
+      `SELECT ${SELECT_COLUMNS} FROM blog_posts WHERE status = 'published' ORDER BY published_at DESC`
+    );
+    return rows.map((r) => {
+      const row = toRow(r);
+      return { ...toIndexEntry(row), html: row.html };
+    });
+  }, []);
 });
 
 /** Key for a draft's private preview link, so it can be shown to someone

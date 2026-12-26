@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { pool } from "@/lib/db";
+import { buildSafe, pool } from "@/lib/db";
 import { serializeJsonLd } from "@/lib/jsonLd";
 import { SITE_NAME } from "@/config/brand";
 import { SITE_URL } from "@/lib/liveSiteUrl";
@@ -23,11 +23,15 @@ export const dynamic = "force-dynamic";
 
 export default async function CoursesIndexPage() {
   if (!(await getPublishedPage("/courses"))) notFound();
-  const result = await pool.query(
-    `SELECT c.slug, c.title, c.subtitle, c.cover_image_url,
-       EXISTS(SELECT 1 FROM course_modules m WHERE m.course_id = c.id AND m.tier = 'free') AS has_free,
-       EXISTS(SELECT 1 FROM course_modules m WHERE m.course_id = c.id AND m.tier = 'pro') AS has_pro
-     FROM courses c WHERE c.published = true ORDER BY c.created_at DESC`
+  const result = await buildSafe(
+    () =>
+      pool.query(
+        `SELECT c.slug, c.title, c.subtitle, c.cover_image_url,
+           EXISTS(SELECT 1 FROM course_modules m WHERE m.course_id = c.id AND m.tier = 'free') AS has_free,
+           EXISTS(SELECT 1 FROM course_modules m WHERE m.course_id = c.id AND m.tier = 'pro') AS has_pro
+         FROM courses c WHERE c.published = true ORDER BY c.created_at DESC`
+      ),
+    { rows: [] as { slug: string; title: string; subtitle: string | null; cover_image_url: string | null; has_free: boolean; has_pro: boolean }[] },
   );
   const jsonLd = {
     "@context": "https://schema.org",

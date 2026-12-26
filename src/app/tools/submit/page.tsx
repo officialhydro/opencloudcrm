@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getSession } from "@/lib/auth";
-import { pool } from "@/lib/db";
+import { buildSafe, pool } from "@/lib/db";
 import { listCategoriesWithCounts } from "@/lib/directory";
 import ToolSubmitForm, { type SubmitCheckout } from "@/components/ToolSubmitForm";
 import { serializeJsonLd } from "@/lib/jsonLd";
@@ -48,8 +48,12 @@ export default async function SubmitToolPage() {
   const [session, categories, subResult, listingPrice, business] = await Promise.all([
     getSession(),
     listCategoriesWithCounts(),
-    pool.query<{ subcategory: string }>(
-      "SELECT DISTINCT subcategory FROM directory_tools WHERE subcategory IS NOT NULL AND trim(subcategory) <> '' ORDER BY subcategory ASC",
+    buildSafe(
+      () =>
+        pool.query<{ subcategory: string }>(
+          "SELECT DISTINCT subcategory FROM directory_tools WHERE subcategory IS NOT NULL AND trim(subcategory) <> '' ORDER BY subcategory ASC",
+        ),
+      { rows: [] as { subcategory: string }[] },
     ),
     getDirectoryListingPrice(),
     getBusiness().catch(() => null),

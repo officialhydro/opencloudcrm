@@ -4,7 +4,7 @@ import { getCuratedReviewers } from "@/lib/curatedReviews";
 import ReviewsGrid, { type SubmittedReview } from "@/components/ReviewsGrid";
 import ReviewSubmitForm from "@/components/ReviewSubmitForm";
 import { getSession } from "@/lib/auth";
-import { pool } from "@/lib/db";
+import { buildSafe, pool } from "@/lib/db";
 import { serializeJsonLd } from "@/lib/jsonLd";
 import { SITE_NAME } from "@/config/brand";
 import { SITE_URL } from "@/lib/liveSiteUrl";
@@ -30,30 +30,45 @@ export default async function ReviewsPage() {
 
   const reviewers = await getCuratedReviewers();
 
-  const [approvedResult, googleReviewUrlRow, googleReviewsResult] = await Promise.all([pool.query(
-    `SELECT r.id, r.name, r.role, r.rating, r.message, r.created_at, r.screenshots, r.youtube_id,
-            u.avatar_url
-     FROM review_submissions r
-     LEFT JOIN users u ON u.id = r.user_id
-     WHERE r.status = 'approved' AND r.source='WEBSITE' ORDER BY r.created_at DESC LIMIT 100`
-  ), pool.query(`SELECT value FROM site_settings WHERE key='google_review_url'`),
-  pool.query(`SELECT gr.review_id,gr.reviewer_name,gr.star_rating,gr.comment,gr.create_time
-    FROM google_reviews gr JOIN google_business_locations l ON l.id=gr.location_id
-    JOIN google_business_connections gc ON gc.id=l.connection_id
-    WHERE l.selected=true AND l.show_publicly=true AND gc.disconnected_at IS NULL AND gr.expires_at>now()
-    ORDER BY COALESCE(gr.update_time,gr.create_time) DESC LIMIT 50`)]);
+  const [approvedResult, googleReviewUrlRow, googleReviewsResult] = await Promise.all([
+    buildSafe(
+      () =>
+        pool.query(
+          `SELECT r.id, r.name, r.role, r.rating, r.message, r.created_at, r.screenshots, r.youtube_id,
+                  u.avatar_url
+           FROM review_submissions r
+           LEFT JOIN users u ON u.id = r.user_id
+           WHERE r.status = 'approved' AND r.source='WEBSITE' ORDER BY r.created_at DESC LIMIT 100`
+        ),
+      { rows: [] as SubmittedReview[] },
+    ),
+    buildSafe(
+      () => pool.query(`SELECT value FROM site_settings WHERE key='google_review_url'`),
+      { rows: [] as { value: string }[] },
+    ),
+    buildSafe(
+      () =>
+        pool.query(`SELECT gr.review_id,gr.reviewer_name,gr.star_rating,gr.comment,gr.create_time
+          FROM google_reviews gr JOIN google_business_locations l ON l.id=gr.location_id
+          JOIN google_business_connections gc ON gc.id=l.connection_id
+          WHERE l.selected=true AND l.show_publicly=true AND gc.disconnected_at IS NULL AND gr.expires_at>now()
+          ORDER BY COALESCE(gr.update_time,gr.create_time) DESC LIMIT 50`),
+      { rows: [] as { review_id: string; reviewer_name: string; star_rating: number; comment: string | null; create_time: string }[] },
+    ),
+  ]);
   const submissions: SubmittedReview[] = approvedResult.rows;
   const googleReviewUrl: string | null = googleReviewUrlRow.rows[0]?.value || null;
   const googleReviews = googleReviewsResult.rows;
 
   const totalCount = reviewers.length + submissions.length;
-  const avgRating =
-    Math.round(
-      ((reviewers.reduce((sum, r) => sum + r.rating, 0) +
-        submissions.reduce((sum, s) => sum + s.rating, 0)) /
-        totalCount) *
-        10
-    ) / 10;
+  const avgRating = totalCount > 0
+    ? Math.round(
+        ((reviewers.reduce((sum, r) => sum + r.rating, 0) +
+          submissions.reduce((sum, s) => sum + s.rating, 0)) /
+          totalCount) *
+          10
+      ) / 10
+    : 0;
   const videoCount = reviewers.filter((r) => r.youtubeId).length + submissions.filter((s) => s.youtube_id).length;
 
   const jsonLd = {
