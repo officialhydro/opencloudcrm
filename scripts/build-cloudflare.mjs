@@ -61,4 +61,26 @@ if (result.error) {
   process.exit(1);
 }
 
+if ((result.status ?? 1) === 0) {
+  // Cloudflare rejects deployments when encoded sourcemaps exceed 60 MiB.
+  // Remove generated .map files under .open-next so Wrangler never uploads them.
+  const openNextDir = path.join(process.cwd(), ".open-next");
+  if (fs.existsSync(openNextDir)) {
+    const stack = [openNextDir];
+    let removed = 0;
+    while (stack.length > 0) {
+      const dir = stack.pop();
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory()) stack.push(full);
+        else if (entry.name.endsWith(".map")) {
+          fs.unlinkSync(full);
+          removed++;
+        }
+      }
+    }
+    console.log(`Removed ${removed} sourcemap file(s) from .open-next.`);
+  }
+}
+
 process.exit(result.status ?? 1);

@@ -3,6 +3,7 @@
   "name": "opencloudcrm",
   "main": ".open-next/worker.js",
   "workers_dev": true,
+  "upload_source_maps": false,
   "compatibility_date": "2026-10-01",
   "compatibility_flags": [
     "nodejs_compat",
